@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1
+
+### Fixes
+- Fix `NullPointerException` when loading playlists caused by YouTube Music's updated header menu layout (`Find in playlist`) and missing shuffle/thumbnail fields on newly created or empty playlists (`d1c8e42`).
+- Fix user-owned playlists not being recognized as editable by matching playlist owners to the logged-in user's `MetadataUser` across `getPlaylist`, `savedPlaylists`, `createPlaylist`, and `updatePlaylist` (`d1c8e42`).
+- Stop dropping valid playlist tracks when `playlistSetVideoId` or `thumbnail` is absent in InnerTube responses (`d1c8e42`).
+- Allow library playlists without a thumbnail to appear in `savedPlaylists` and detect `DELETE` menu items for editable playlists (`d1c8e42`).
+
+### Chore
+- Add `accounts.google.com` to declared `cookieDomains` and bump plugin version to 0.2.1 (`85049d5`).
+
 ## 0.2.0
 
 ### Highlights
