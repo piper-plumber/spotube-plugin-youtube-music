@@ -18,7 +18,7 @@ plugins {
 
 spotubePlugin {
     name = "YouTube Music"
-    version = "0.2.0"
+    version = "0.2.1"
     apiVersion = "0.1.0"
     description = "YouTube Music plugin for Spotube metadata fetching"
     author = "Piper Plumber"
@@ -29,7 +29,7 @@ spotubePlugin {
     )
     abilities = listOf(PluginAbility.METADATA)
     // getCookies + evaluateJavaScript (yt.config_) once login lands on music.youtube.com
-    cookieDomains = listOf("music.youtube.com")
+    cookieDomains = listOf("music.youtube.com", "accounts.google.com")
     contact = "Piper Plumber <piper.plumber@tutamail.com>"
     repository = "https://github.com/piper-plumber/spotube-plugin-youtube-music"
     bugs = "https://github.com/piper-plumber/spotube-plugin-youtube-music/issues"
