@@ -992,11 +992,12 @@ class YouTube(
 
     suspend fun playlist(playlistId: String): Result<PlaylistPage> =
         runCatching {
+            val normalizedId = playlistId.removePrefix("VL")
             val response =
                 innerTube
                     .browse(
                         client = WEB_REMIX,
-                        browseId = "VL$playlistId",
+                        browseId = "VL$normalizedId",
                         setLogin = true,
                     ).body<BrowseResponse>()
             val base =
@@ -1012,26 +1013,43 @@ class YouTube(
             val header =
                 base?.musicResponsiveHeaderRenderer
                     ?: base?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer
+            val detailHeader =
+                base?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicDetailHeaderRenderer
+                    ?: response.header?.musicDetailHeaderRenderer
+                    ?: response.header?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicDetailHeaderRenderer
 
-            val editable = base?.musicEditablePlaylistDetailHeaderRenderer != null
+            val editable =
+                base?.musicEditablePlaylistDetailHeaderRenderer != null ||
+                    response.header?.musicEditablePlaylistDetailHeaderRenderer != null
+
+            val menuItems =
+                header?.buttons
+                    ?.firstNotNullOfOrNull { it.menuRenderer?.items }
+                    ?: detailHeader?.menu?.menuRenderer?.items
 
             PlaylistPage(
                 playlist =
                     PlaylistItem(
-                        id = playlistId,
+                        id = normalizedId,
                         title =
                             header
                                 ?.title
                                 ?.runs
                                 ?.firstOrNull()
-                                ?.text!!,
+                                ?.text
+                                ?: detailHeader
+                                    ?.title
+                                    ?.runs
+                                    ?.firstOrNull()
+                                    ?.text
+                                ?: "",
                         author =
-                            header.straplineTextOne?.runs?.firstOrNull()?.let {
+                            header?.straplineTextOne?.runs?.firstOrNull()?.let {
                                 Artist(
                                     name = it.text,
                                     id = it.navigationEndpoint?.browseEndpoint?.browseId,
                                 )
-                            } ?: header.facepile?.avatarStackViewModel?.let {
+                            } ?: header?.facepile?.avatarStackViewModel?.let {
                                 Artist(
                                     name = it.text?.content
                                         ?: it.rendererContext?.accessibilityContext?.label
@@ -1040,33 +1058,38 @@ class YouTube(
                                 )
                             },
                         songCountText =
-                            header.secondSubtitle?.runs?.let { runs ->
+                            (header?.secondSubtitle?.runs ?: detailHeader?.secondSubtitle?.runs)?.let { runs ->
                                 runs.firstOrNull { it.text.contains(Regex("\\d\\s*(songs?|tracks?|videos?|episodes?)", RegexOption.IGNORE_CASE)) }
                                     ?.text
                                     ?: runs.joinToString("") { it.text }
                             },
                         thumbnail =
-                            header.thumbnail
+                            header?.thumbnail
                                 ?.musicThumbnailRenderer
                                 ?.thumbnail
                                 ?.thumbnails
                                 ?.lastOrNull()
-                                ?.url!!,
-                        playEndpoint = null,
+                                ?.url
+                                ?: detailHeader?.thumbnail
+                                    ?.musicThumbnailRenderer
+                                    ?.thumbnail
+                                    ?.thumbnails
+                                    ?.lastOrNull()
+                                    ?.url,
+                        playEndpoint =
+                            header?.buttons
+                                ?.firstNotNullOfOrNull {
+                                    it.musicPlayButtonRenderer?.playNavigationEndpoint?.watchPlaylistEndpoint
+                                },
                         shuffleEndpoint =
-                            header.buttons
-                                .lastOrNull()
-                                ?.menuRenderer
-                                ?.items
-                                ?.firstOrNull()
-                                ?.menuNavigationItemRenderer
+                            menuItems
+                                ?.find {
+                                    it.menuNavigationItemRenderer?.icon?.iconType == "MUSIC_SHUFFLE"
+                                }?.menuNavigationItemRenderer
                                 ?.navigationEndpoint
-                                ?.watchPlaylistEndpoint!!,
+                                ?.watchPlaylistEndpoint,
                         radioEndpoint =
-                            header.buttons
-                                .getOrNull(2)
-                                ?.menuRenderer
-                                ?.items
+                            menuItems
                                 ?.find {
                                     it.menuNavigationItemRenderer?.icon?.iconType == "MIX"
                                 }?.menuNavigationItemRenderer

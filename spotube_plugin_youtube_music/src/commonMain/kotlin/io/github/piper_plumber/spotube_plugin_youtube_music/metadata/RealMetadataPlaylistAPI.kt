@@ -19,9 +19,46 @@ internal fun parseTrackCount(text: String?): Int {
 }
 
 class RealMetadataPlaylistAPI(val youTube: YouTube) : MetadataPlaylistAPI {
+    private var cachedCurrentUser: MetadataUser? = null
+    private var cachedCookie: String? = null
+
+    private suspend fun getCurrentUser(): MetadataUser? {
+        val currentCookie = youTube.cookie
+        if (currentCookie.isNullOrBlank()) {
+            cachedCurrentUser = null
+            cachedCookie = null
+            return null
+        }
+        if (cachedCurrentUser != null && cachedCookie == currentCookie) {
+            return cachedCurrentUser
+        }
+        return youTube.accountInfo().getOrNull()?.toMetadataUser()?.also {
+            cachedCurrentUser = it
+            cachedCookie = currentCookie
+        }
+    }
+
+    private fun io.github.piper_plumber.spotube_plugin_youtube_music.core.innertube.models.PlaylistItem.resolveOwner(
+        currentUser: MetadataUser?
+    ): MetadataUser? {
+        if (currentUser != null && (isEditable || (author?.name != null && author.name == currentUser.displayName))) {
+            return currentUser
+        }
+        return author?.let { artist ->
+            MetadataUser(
+                id = artist.id ?: "",
+                username = artist.name,
+                displayName = artist.name,
+                thumbnails = emptyList(),
+                externalUri = artist.id?.let { "https://music.youtube.com/channel/$it" }
+            )
+        }
+    }
+
     override suspend fun getPlaylist(id: String): MetadataPlaylist {
         val playlistPage = youTube.playlist(id).getOrThrow()
         val playlist = playlistPage.playlist
+        val currentUser = getCurrentUser()
 
         val songCount = parseTrackCount(playlist.songCountText)
 
@@ -35,15 +72,7 @@ class RealMetadataPlaylistAPI(val youTube: YouTube) : MetadataPlaylistAPI {
             )
         }.orEmpty()
 
-        val owner = playlist.author?.let { artist ->
-            MetadataUser(
-                id = artist.id ?: "",
-                username = artist.name,
-                displayName = artist.name,
-                thumbnails = emptyList(),
-                externalUri = artist.id?.let { "https://music.youtube.com/channel/$it" }
-            )
-        }
+        val owner = playlist.resolveOwner(currentUser)
 
         return MetadataPlaylist(
             id = playlist.id,
@@ -96,9 +125,10 @@ class RealMetadataPlaylistAPI(val youTube: YouTube) : MetadataPlaylistAPI {
             page.items to page.continuation
         }
 
+        val currentUser = getCurrentUser()
         val playlists = items
             .filterIsInstance<io.github.piper_plumber.spotube_plugin_youtube_music.core.innertube.models.PlaylistItem>()
-            .map { it.toMetadataPlaylist() }
+            .map { it.toMetadataPlaylist(currentUser) }
 
         return PaginationResult(
             items = playlists,
@@ -169,7 +199,7 @@ class RealMetadataPlaylistAPI(val youTube: YouTube) : MetadataPlaylistAPI {
             thumbnails = emptyList(),
             trackCount = trackIds.size,
             externalUri = "https://music.youtube.com/playlist?list=$createdId",
-            owner = null
+            owner = getCurrentUser()
         )
     }
 
@@ -193,6 +223,7 @@ class RealMetadataPlaylistAPI(val youTube: YouTube) : MetadataPlaylistAPI {
 
         val playlistPage = youTube.playlist(id).getOrThrow()
         val playlist = playlistPage.playlist
+        val currentUser = getCurrentUser()
 
         val songCount = parseTrackCount(playlist.songCountText)
 
@@ -211,7 +242,7 @@ class RealMetadataPlaylistAPI(val youTube: YouTube) : MetadataPlaylistAPI {
             }.orEmpty(),
             trackCount = songCount,
             externalUri = "https://music.youtube.com/playlist?list=${playlist.id}",
-            owner = null
+            owner = playlist.resolveOwner(currentUser) ?: currentUser
         )
     }
 
@@ -256,18 +287,12 @@ class RealMetadataPlaylistAPI(val youTube: YouTube) : MetadataPlaylistAPI {
         }
     }
 
-    internal fun io.github.piper_plumber.spotube_plugin_youtube_music.core.innertube.models.PlaylistItem.toMetadataPlaylist(): MetadataPlaylist {
+    internal fun io.github.piper_plumber.spotube_plugin_youtube_music.core.innertube.models.PlaylistItem.toMetadataPlaylist(
+        currentUser: MetadataUser? = null
+    ): MetadataPlaylist {
         val songCount = parseTrackCount(songCountText)
 
-        val owner = author?.let { artist ->
-            MetadataUser(
-                id = artist.id ?: "",
-                username = artist.name,
-                displayName = artist.name,
-                thumbnails = emptyList(),
-                externalUri = artist.id?.let { "https://music.youtube.com/channel/$it" }
-            )
-        }
+        val owner = resolveOwner(currentUser)
 
         return MetadataPlaylist(
             id = id,

@@ -33,13 +33,15 @@ internal fun SongItem.toMetadataTrack(): MetadataTrack {
             )
         },
         album = null,
-        thumbnails = listOf(
-            Thumbnail(
-                url = thumbnail,
-                width = 300,
-                height = 300
+        thumbnails = thumbnail.takeIf { it.isNotBlank() }?.let {
+            listOf(
+                Thumbnail(
+                    url = it,
+                    width = 300,
+                    height = 300
+                )
             )
-        ),
+        }.orEmpty(),
         durationMs = duration?.toLong()?.times(1000) ?: 0L,
         trackNumber = 0,
         discNumber = 0,
